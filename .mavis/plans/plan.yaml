@@ -1,0 +1,288 @@
+version: 1
+plan:
+  name: '基于 VS2022 + C++/Qt 的番茄时钟应用全流程开发'
+  max_concurrency: 3
+  max_consecutive_failures: 2
+  max_cycles: 12
+  verifier_config:
+    default_verifiers: [verifier]
+    audit_sample_rate: 0.0
+tasks:
+  - id: t1-product-requirements
+    title: '编写产品需求文档与功能规格说明书'
+    assigned_to: general
+    verified_by: verifier
+    timeout_ms: 1800000
+    prompt: |
+      在 D:\code\clock_minimax\docs 目录下创建并输出以下两份 Markdown 文档（用 UTF-8 编码）：
+
+      ## 文档 1：docs/01-产品需求文档.md
+      内容涵盖：
+      1. 产品定位与目标用户（一段话讲清产品解决什么问题）
+      2. 核心使用场景（3-5 个典型场景）
+      3. 范围定义（In-Scope / Out-of-Scope）
+      4. 用户故事（至少 6 条，格式：作为 <角色>，我想要 <功能>，以便 <价值>）
+      5. 业务规则与约束（番茄钟时长、短休息、长休息循环、跨日统计、专注模式等业务约束）
+      6. 验收标准（每个核心功能的可验证成功标准）
+      7. 非功能性需求（性能、可用性、可维护性、隐私等）
+      8. 风险与权衡
+
+      ## 文档 2：docs/02-功能规格说明书.md
+      内容涵盖：
+      1. 功能模块划分（明确列出所有模块，例如：主窗口模块、计时器引擎模块、任务标签模块、统计模块、设置模块、系统托盘模块、通知模块、持久化模块等）
+      2. 每个模块的职责、对外接口（信号/槽或方法签名，用伪代码描述）、关键状态
+      3. 状态机定义（番茄钟的状态机：Idle → Focusing → ShortBreak → LongBreak → ...，包含所有合法状态转移）
+      4. 数据模型（番茄记录的数据结构、设置项、任务标签结构等）
+      5. 持久化方案（QSettings 还是 JSON 文件，存储哪些字段）
+      6. 异常与边界处理（计时器被系统休眠打断、应用关闭、设置非法值等）
+      7. 未来扩展点（MVP 之后的可扩展方向）
+
+      要求：
+      - 两份文档语言风格统一、面向开发者阅读；用清晰的二级、三级标题和表格组织
+      - 状态机章节必须用 Mermaid stateDiagram-v2 语法画图
+      - 数据模型章节必须用代码块定义结构体/类（伪 C++）
+      - 不要包含任何代码实现细节（那是 T3 的事），专注描述 What/Why
+
+      最后在 docs/_index.md 里列一个文档目录，便于阅读。
+
+      输出完成后，请把生成的文件列表和一句话总结写到 deliverable.md 供后续环节使用。
+    verify_prompt: |
+      独立审查 D:\code\clock_minimax\docs 目录下的 01-产品需求文档.md 和 02-功能规格说明书.md：
+
+      1. 用 `Get-ChildItem` 确认两个文件存在且非空（> 200 行）
+      2. 重新阅读两份文档，独立判断：
+         - 产品需求是否覆盖了典型番茄钟应用的所有基本场景（启动/暂停/重置、三种时长切换、统计、设置、托盘、通知）
+         - 功能规格是否给出了清晰的模块划分和模块间依赖方向
+         - 状态机图是否包含 Idle / Focusing / ShortBreak / LongBreak 等状态且 Mermaid 语法正确
+         - 数据模型是否覆盖番茄记录、设置、任务标签三类数据
+         - 持久化方案是否明确（QSettings / JSON / SQLite 三选一，并说明原因）
+         - 是否包含至少 6 条用户故事
+         - 是否存在内部矛盾（例如状态机和数据模型冲突）
+      3. 抽查文档中是否含有后续实现环节需要的所有决策点
+
+      不要只读 producer 的摘要，必须自己打开文件读章节。
+      输出 PASS / FAIL，给出每项的检查结论与具体行号引用，FAIL 时列出必须补齐的项。
+    deliverable: 'docs/01-产品需求文档.md, docs/02-功能规格说明书.md, docs/_index.md, deliverable.md'
+
+  - id: t2-architecture-design
+    title: '编写架构设计文档（含 UML 类图、模块依赖、文件清单）'
+    assigned_to: general
+    depends_on: [t1-product-requirements]
+    verified_by: verifier
+    timeout_ms: 1800000
+    prompt: |
+      读取 D:\code\clock_minimax\docs\02-功能规格说明书.md 和 01-产品需求文档.md，
+      然后在 D:\code\clock_minimax\docs 下创建 docs/03-架构设计.md。
+
+      内容必须涵盖：
+      1. **架构总览**：分层（MVC / MVVM / 自定义均可，但需说明理由）+ 模块拓扑图（用 Mermaid graph 画）
+      2. **UML 类图**：用 Mermaid classDiagram 画出所有核心类的继承/组合/依赖关系，至少包含：
+         - PomodoroTimer（核心计时器）
+         - TimerState（状态枚举或状态机类）
+         - PomodoroRecord / Task / Settings（数据模型）
+         - PomodoroController（业务控制器）
+         - MainWindow（主窗口视图）
+         - StatisticsDialog / SettingsDialog（子窗口）
+         - SystemTrayManager（托盘）
+         - Notifier（通知）
+         - Storage（持久化抽象 + 具体实现）
+         - 任何其他你认为必要的类
+         类图必须清晰标注方法签名（精简版）和关键成员变量。
+      3. **关键流程时序图**（至少 2 个，用 Mermaid sequenceDiagram）：
+         - 启动一次番茄钟的完整时序
+         - 完成一个番茄后切到休息的时序
+      4. **文件清单**：明确列出最终 VS2022 解决方案的目录结构和文件，包括：
+         - Pomodoro.sln（解决方案根）
+         - Pomodoro/Pomodoro.vcxproj / Pomodoro.vcxproj.filters
+         - Pomodoro/src/*.cpp / *.h（每个文件一行，附一句话说明）
+         - Pomodoro/resources/*.qrc / icons/*.ico
+         - CMakeLists.txt（如果采用 CMake 而非 qmake，需说明选择）
+         - README.md / build 配置说明
+      5. **第三方依赖**：Qt 6.x（具体哪个 minor 版本）、是否用到 QtSql、是否用到第三方图标库等
+      6. **构建与运行**：VS2022 + Qt VS Tools 插件的工程配置要点，Debug/Release 配置、平台 Win32/x64
+      7. **可扩展性设计**：如何在未来加新功能（云同步、移动端、统计图表等）
+
+      要求：
+      - Mermaid 图必须语法正确（classDiagram / sequenceDiagram / graph 关键字用对）
+      - 类图设计要务实，不要为了"看起来完整"而堆砌接口；类数量控制在 10-15 个
+      - 文件清单要能直接被 T3 拿来当 ToDo 列表
+      - 文档语言：中文
+
+      最后在 docs/_index.md 末尾追加架构设计章节的引用。
+
+      输出完成后，请把生成的文件列表和一句话总结写到 deliverable.md。
+    verify_prompt: |
+      独立审查 D:\code\clock_minimax\docs\03-架构设计.md：
+
+      1. 用 `Get-ChildItem` 确认文件存在且非空（> 200 行）
+      2. 重新读全文，独立判断：
+         - 类图（Mermaid classDiagram）语法是否合法（关键看 class 名、方法签名、关系箭头、可见性符号）
+         - 类图是否覆盖了核心类（PomodoroTimer、MainWindow、Storage、Notifier、SystemTrayManager、PomodoroController 等）
+         - 时序图是否覆盖了"启动番茄"和"切休息"两个核心场景
+         - 文件清单是否具体到每个 .cpp/.h/.ui/.qrc 文件名，且与文档中的类一一对应
+         - 第三方依赖是否给出了具体版本（Qt 6.x）
+         - 构建说明是否提及 VS2022 + Qt VS Tools
+         - 文档是否与 T1 的功能规格一致（模块划分不应有冲突）
+      3. 抽查 Mermaid 块是否能在 https://mermaid.live 渲染（语法自检）：
+         - classDiagram 关系符号 `--|>、*--、o--、-->` 用法是否正确
+         - sequenceDiagram 参与者声明和消息箭头是否成对
+
+      必须自己读全文，不要只读 producer 摘要。输出 PASS / FAIL，FAIL 时给出具体修复项。
+    deliverable: 'docs/03-架构设计.md, deliverable.md'
+
+  - id: t3-implementation
+    title: '实现 VS2022 + C++/Qt6 番茄时钟工程（完整可构建的 .sln + 源码）'
+    assigned_to: coder
+    depends_on: [t1-product-requirements, t2-architecture-design]
+    verified_by: verifier
+    timeout_ms: 1800000
+    prompt: |
+      基于 D:\code\clock_minimax\docs\02-功能规格说明书.md 和 docs\03-架构设计.md 的设计，
+      在 D:\code\clock_minimax 下创建完整的 Visual Studio 2022 + C++/Qt6 番茄时钟工程。
+
+      目标：用户拿到工程后，能在装有 VS2022 + Qt 6.x（推荐 Qt 6.5 或 6.6）+ Qt VS Tools 扩展的机器上，
+      打开 Pomodoro.sln 直接编译并运行。
+
+      必备产出（严格按 docs/03-架构设计.md 中的文件清单产出）：
+
+      1. **解决方案与工程文件**
+         - Pomodoro.sln（VS2022 格式，Format Version 12.00，VisualStudioVersion 17.0+）
+         - Pomodoro/Pomodoro.vcxproj / Pomodoro.vcxproj.filters
+         - 解决方案配置：Debug | Win32, Debug | x64, Release | Win32, Release | x64
+         - 字符集：Unicode
+         - 平台工具集：v143（VS2022）
+         - 包含 Qt 6 的必要宏定义（QT_NO_CAST_FROM_ASCII 等），但避免硬编码特定 Qt 路径，使用 $(QtDir) 等环境变量
+
+      2. **核心源码**（按类图实现，至少包含但不限于）：
+         - src/main.cpp：QApplication 启动 + MainWindow 实例化
+         - src/MainWindow.h/.cpp：主窗口 UI，包含倒计时显示、开始/暂停/重置按钮、模式切换、菜单栏、托盘集成
+         - src/PomodoroTimer.h/.cpp：核心计时器（QTimer 驱动 + QDateTime 算时间，避免累积漂移）
+         - src/TimerState.h：状态枚举（Idle / Focusing / ShortBreak / LongBreak / Paused）
+         - src/PomodoroController.h/.cpp：业务控制器，协调 Timer / Storage / Notifier
+         - src/Models.h / src/Models.cpp：PomodoroRecord、Task、Settings 数据结构
+         - src/Storage.h/.cpp：基于 QSettings 的持久化（含番茄记录 JSON 序列化）
+         - src/Notifier.h/.cpp：基于 QSystemTrayIcon::showMessage 的通知
+         - src/SystemTrayManager.h/.cpp：托盘菜单（开始/暂停/退出）
+         - src/StatisticsDialog.h/.cpp + .ui：今日番茄数 / 总专注时长展示
+         - src/SettingsDialog.h/.cpp + .ui：自定义时长设置
+         - src/Theme.h/.cpp：QSS 主题切换（深色/浅色，至少一种主题可用）
+
+      3. **资源与 UI**
+         - resources/resources.qrc：图标、样式表
+         - resources/style.qss：基础 QSS 样式
+         - icons/app.ico / icons/tomato.ico（用任意 16x16 / 32x32 ico 占位，文件可空但必须存在）
+         - 至少 1 个 .ui 文件（用 Qt Designer XML 格式手写，避免依赖 uic 工具链）
+
+      4. **配置文件**
+         - .gitignore
+         - README.md：项目简介、依赖（VS2022 + Qt 6.5+ + Qt VS Tools）、构建步骤、运行说明、目录结构
+         - CMakeLists.txt：可选；如果用 qmake 同时提供 Pomodoro.pro
+
+      5. **构建脚本**
+         - scripts/build.bat（可选）：VS2022 Developer Command Prompt 下的命令行构建示例
+
+      编码要求：
+      - C++ 标准：至少 C++17（推荐 C++20）
+      - Qt 模块：Core, Gui, Widgets（必须）；Sql 可选（不强制）
+      - 所有头文件加 #pragma once
+      - 公共方法加 Doxygen 风格注释（至少 /** */ 简注）
+      - 关键类（PomodoroTimer / PomodoroController）需要考虑状态机的正确转移和边界条件
+      - 信号/槽使用 Qt 5 新语法（函数指针）优先，connect 时显式指定 Qt::ConnectionType 不强制
+      - 编译时不应有任何 C4244 / C4267 / C4715 等明显警告（Q_OBJECT 宏相关除外）
+
+      工作目录约束：
+      - 所有代码放在 D:\code\clock_minimax\ 下
+      - 解决方案根：D:\code\clock_minimax\Pomodoro.sln
+      - 主工程目录：D:\code\clock_minimax\Pomodoro\
+
+      完成后请：
+      1. 用 Get-ChildItem 列出最终目录树
+      2. 检查所有 .h/.cpp/.ui/.qrc 文件存在
+      3. 写一份 deliverable.md 总结：实现的功能清单、文件清单、构建前置条件、已知限制
+
+      注意：你不能在本机编译（可能没装 Qt），所以以"代码 + 工程文件完整"作为完成标准。
+      不要实际运行编译器；不要尝试启动 Qt Designer。
+    verify_prompt: |
+      独立审查 D:\code\clock_minimax 下的工程产出：
+
+      1. **工程结构验证**（用 Get-ChildItem -Recurse）：
+         - Pomodoro.sln 必须存在，文件头包含 Microsoft Visual Studio Solution File, Format Version 12.00
+         - Pomodoro/Pomodoro.vcxproj 必须存在，<Project Version> 必须为 17.x（VS2022）
+         - 至少有 10 个 .cpp 文件和 8 个 .h 文件
+         - 至少 1 个 .ui 文件（XML 格式）
+         - resources/resources.qrc 存在
+
+      2. **关键代码审查**（打开文件实读）：
+         - PomodoroTimer 必须使用 QTimer 或 QDateTime 实现倒计时，不能用 sleep 或循环阻塞
+         - TimerState 枚举必须包含 Idle / Focusing / ShortBreak / LongBreak / Paused
+         - PomodoroController 必须有开始/暂停/重置的 public 槽函数
+         - main.cpp 必须包含 QApplication 启动
+         - Storage 持久化必须用 QSettings 或 QFile（不能只写内存）
+         - Notifier 必须用 QSystemTrayIcon::showMessage 或 QMessageBox
+         - 至少有一个类使用 Q_OBJECT 宏
+
+      3. **设计一致性**：
+         - 打开 docs/03-架构设计.md 的类图，逐一核对实现类是否存在、命名是否一致
+         - 类图里有的类必须都有对应 .h 文件
+
+      4. **代码质量抽查**（随机抽 3 个文件）：
+         - 检查是否有 #pragma once
+         - 检查 Q_OBJECT 用法是否正确（moc 可识别）
+         - 检查是否有内存泄漏风险（裸 new/delete 出现在非构造/析构时算 fail）
+         - 检查头文件包含是否最小化（避免 <QtWidgets> 全量包含）
+
+      5. **README 与构建文档**：
+         - README.md 必须说明 VS2022 + Qt 6.x + Qt VS Tools 前置
+         - 必须有"如何打开/构建"的步骤
+         - 必须列出主入口文件
+
+      必须自己打开文件读，不能只看 producer 描述。
+      编译验证（实际 cl.exe / msbuild）不强求，因为你可能没装 Qt。
+      输出 PASS / FAIL，FAIL 时给出每个必须修复的具体文件路径与问题。
+    deliverable: 'Pomodoro.sln, Pomodoro/ 目录, README.md, deliverable.md'
+
+  - id: t4-final-audit
+    title: '最终交付审计：检查文档完整性、代码可用性、设计一致性'
+    assigned_to: verifier
+    depends_on: [t3-implementation]
+    role: verify-as-task
+    timeout_ms: 1200000
+    prompt: |
+      对 D:\code\clock_minimax 整个项目做端到端审计，输出一份 FINAL_AUDIT_REPORT.md 放在项目根目录。
+
+      审计内容：
+
+      1. **文档完整性**（docs/ 目录）
+         - 01-产品需求文档.md / 02-功能规格说明书.md / 03-架构设计.md 都存在且非空
+         - 三个文档之间是否自洽（产品需求 → 功能规格 → 架构设计 的引用链路）
+
+      2. **工程可构建性**（基于文档而非实际编译）
+         - Pomodoro.sln / Pomodoro.vcxproj 存在且格式正确
+         - 所有源码文件被 vcxproj 引用（打开 .vcxproj 验证 <ClInclude> 和 <ClCompile> 节点）
+         - 资源文件被 .qrc 和 vcxproj 引用
+         - 没有遗漏的头文件引用
+
+      3. **设计-实现对齐**
+         - 架构设计的类图 vs 实际代码中的类
+         - 架构设计的文件清单 vs 实际文件
+         - 功能规格的模块 vs 实际模块
+
+      4. **Mermaid 图渲染性自检**
+         - 状态机图、类图、时序图 用 https://mermaid.live 风格人工 review 语法
+
+      5. **风险与遗留项**
+         - 列出 MVP 未覆盖的扩展功能
+         - 列出潜在需要用户在本地手工调整的项（Qt 路径、图标替换等）
+
+      输出格式（写入 FINAL_AUDIT_REPORT.md）：
+      # 最终审计报告
+      ## 1. 总体结论（PASS / PASS WITH NOTES / FAIL）
+      ## 2. 文档审计（表格：检查项 / 结果 / 备注）
+      ## 3. 工程审计（表格：检查项 / 结果 / 备注）
+      ## 4. 一致性审计（设计-实现差异列表）
+      ## 5. 已知遗留与待办
+      ## 6. 交付物清单（按文件路径列出全部产出）
+
+      不需要实际编译，但要给出"用户拿到工程后该做的下一步"清单（最多 5 条）。
+      写完后简单回应一句总结即可（不要把整个报告回贴给用户，报告在文件里）。
+    deliverable: 'FINAL_AUDIT_REPORT.md'

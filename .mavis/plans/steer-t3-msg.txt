@@ -1,0 +1,59 @@
+【重要 - 环境约束与类名约束 - 必读】
+
+## 一、本地实际环境（与原 plan.yaml 不同，按此为准）
+
+- IDE: VS2022 (17.x)
+- 工具集: v142 (MSVC2019)，不是 v143
+- Qt: 5.15.2（不是 6.x）。所有 Qt API 必须保证 5.15.2 兼容
+- Qt 路径: vcxproj 必须引用环境变量占位符 QTDIR（值约 F:\Qt\5.15.2\5.15.2\msvc2019_64），不要硬编码绝对路径
+- Qt 模块: Core / Gui / Widgets（Sql 可选，不要引入 Network/Multimedia/Sql 以减少依赖）
+- 平台: x64 为主，Win32 也保留配置
+- C++ 标准: C++17
+
+## 二、类名必须用 03-架构设计.md 的版本（不要用 02 文档里的旧名）
+
+正确的类名（来自 03-架构设计.md classDiagram）：
+- PomodoroTimer（核心计时器）
+- TimerState（枚举：Idle/Focusing/ShortBreak/LongBreak/Paused）
+- PomodoroController
+- MainWindow + MainWindow.ui
+- StatisticsDialog + StatisticsDialog.ui
+- SettingsDialog + SettingsDialog.ui
+- SystemTrayManager
+- Notifier
+- Storage
+- Models（PomodoroRecord / Task / Settings）
+- Theme
+
+02-功能规格说明书.md 里的旧名（TimerEngine / PomodoroState / SystemTray / Persistence）**不要用**，以 03 为准。
+
+## 三、拆段写入策略（关键 - 防止引擎超时）
+
+1. **段1 (必须先落)**: Pomodoro.sln + Pomodoro/Pomodoro.vcxproj + Pomodoro/Pomodoro.vcxproj.filters + 3 个空 .h 占位（PomodoroTimer.h / TimerState.h / Models.h）— 先让工程骨架存在磁盘上
+2. **段2**: main.cpp + MainWindow.h + MainWindow.cpp + MainWindow.ui（XMI XML 格式手写）
+3. **段3**: PomodoroTimer.h/.cpp + TimerState.h + Models.h/.cpp
+4. **段4**: PomodoroController.h/.cpp + Storage.h/.cpp
+5. **段5**: Notifier + SystemTrayManager + StatisticsDialog + SettingsDialog
+6. **段6**: Theme + resources/resources.qrc + resources/style.qss + icons 占位 + README.md + .gitignore + scripts/build.bat
+
+每段写完后立刻更新 board.md，并调用 mavis communication send --to <owner_session> 报告当前段完成。
+
+最后落 outputs/t3-implementation/deliverable.md，写明：实现的功能清单、文件清单、构建前置条件、已知限制、可能需要在本地手工调整的项（Qt 路径、图标替换等）。
+
+## 四、vcxproj 关键点
+
+- PlatformToolset: v142
+- Configuration Type: Application (.exe)
+- CharacterSet: Unicode
+- 解决方案配置: Debug | Win32, Debug | x64, Release | Win32, Release | x64
+- 引用环境变量占位符：$(QTDIR) / $(QtIncludeDir) / $(QtLibDir) — 不要写绝对路径
+- moc 步骤需要开启（如果用 .h 中的 Q_OBJECT 宏）
+
+## 五、不要做的事
+
+- 不要实际编译（你可能没装 Qt）
+- 不要尝试启动 Qt Designer
+- 不要修改 T1/T2 文档（T1 已在 §8.4 同步构建依赖，不要再动）
+- 不要用任何 Qt 6 才有但 Qt 5.15 缺失/不稳定的 API
+
+完成后报告。

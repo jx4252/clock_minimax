@@ -1,0 +1,23 @@
+STOP。放弃原 task prompt 里的 Qt 6.x 与 v143。本地实际环境强制改为：
+
+Qt: 5.15.2 (不是 6.x)
+工具集: v142 (不是 v143)
+IDE: VS2022 17.x
+Qt 路径: vcxproj 必须用环境变量占位符 QTDIR, 不要硬编码
+Qt 模块: Core / Gui / Widgets 三个, 不要引 Sql/Network/Multimedia
+平台: x64 为主, Win32 也保留
+C++ 标准: C++17
+
+类名以 03-架构设计.md classDiagram 为准:
+- PomodoroTimer, TimerState, PomodoroController, MainWindow, StatisticsDialog, SettingsDialog, SystemTrayManager, Notifier, Storage, Models, Theme
+不要用 02 文档里的旧名 TimerEngine / PomodoroState / SystemTray / Persistence。
+
+拆段写入, 先落工程骨架:
+1. 段1 (必须先落): Pomodoro.sln + Pomodoro.vcxproj + Pomodoro.vcxproj.filters + Pomodoro/src/ 目录 + 3 个空 .h 占位
+2. 段2: main.cpp + MainWindow 全套
+3. 段3: PomodoroTimer / TimerState / Models
+4. 段4: PomodoroController / Storage
+5. 段5: Notifier / SystemTrayManager / StatisticsDialog / SettingsDialog
+6. 段6: Theme / resources / icons / README / .gitignore / scripts/build.bat
+
+每段后更新 board.md, 最后落 outputs/t3-implementation/deliverable.md。
